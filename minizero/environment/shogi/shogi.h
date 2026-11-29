@@ -39,7 +39,7 @@ public:
 
     inline Player nextPlayer() const override { return getNextPlayer(player_, kShogiNumPlayer); }
 
-    // 打つ駒の並び順は行動IDの定義（shogi_coords.py）と同じ P L N S B R G
+    // 打つ駒の並び順は行動IDの定義と同じ P L N S B R G
     static char dropPieceChar(int id) { return "PLNSBRG"[id]; }
     static int dropPieceId(char c)
     {
@@ -58,7 +58,7 @@ public:
 
     /**
      * 行動IDをUSI表記にする（7g7f, 7g7f+, P*5e）。
-     * 座標は shogi_coords.py と同じ標準座標で、やねうら王と照合済みの規約。
+     * 座標は標準の座標（1筋が右、a段が上）で、やねうら王と照合済みの規約。
      */
     inline std::string toConsoleString() const override
     {
