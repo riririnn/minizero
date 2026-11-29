@@ -24,6 +24,7 @@ usage()
     echo "  -d                                Result Folder Name (default self_eval)"
     echo "  -conf_str                         Add additional configure string for program"
     echo "             --sp_executable_file   Assign the path of executable file"
+    echo "             --twogtp               Assign the referee of the games (default gogui-twogtp)"
     exit 1
 }
 
@@ -47,6 +48,7 @@ num_threads=2
 BOARD_SIZE=$({ grep env_board_size= $CONF_FILE || echo =9; } | sed -E "s/^[^=]*=| *[#].*$//g")
 NAME="self_eval"
 sp_executable_file=build/${GAME_TYPE}/minizero_${GAME_TYPE}
+twogtp=gogui-twogtp
 
 while :; do
     case $1 in
@@ -66,6 +68,8 @@ while :; do
         ;;
         --sp_executable_file) shift; sp_executable_file=$1
         ;;
+        --twogtp) shift; twogtp=$1
+        ;;
         "") break
         ;;
         *) echo "Unknown argument: $1"; usage
@@ -73,7 +77,7 @@ while :; do
     esac
     shift
 done
-echo "$0 $GAME_TYPE $FOLDER $CONF_FILE $INTERVAL $GAMENUM -s $START -b $BOARD_SIZE -g $GPU_LIST -d $NAME --num_threads $num_threads ${conf_str:+-conf_str $conf_str} --sp_executable_file $sp_executable_file"
+echo "$0 $GAME_TYPE $FOLDER $CONF_FILE $INTERVAL $GAMENUM -s $START -b $BOARD_SIZE -g $GPU_LIST -d $NAME --num_threads $num_threads ${conf_str:+-conf_str $conf_str} --sp_executable_file $sp_executable_file --twogtp \"$twogtp\""
 if [ ! -d "${FOLDER}" ]; then
     echo "${FOLDER} not exists!"
     exit 1
@@ -99,7 +103,7 @@ function run_twogtp(){
         KOMI=7
     fi
     echo "GPUID: $1, Current players: ${3:12:-3} vs. ${2:12:-3}, Game num $GAMENUM"
-    CUDA_VISIBLE_DEVICES=$1 gogui-twogtp -black "$BLACK" -white "$WHITE" -games $GAMENUM -sgffile $SGFFILE -alternate -auto -size $BOARD_SIZE -komi $KOMI -threads $num_threads
+    CUDA_VISIBLE_DEVICES=$1 $twogtp -black "$BLACK" -white "$WHITE" -games $GAMENUM -sgffile $SGFFILE -alternate -auto -size $BOARD_SIZE -komi $KOMI -threads $num_threads
 }
 function run_gpu(){
     models=($(ls $FOLDER/model | grep ".pt$" | sort -V))

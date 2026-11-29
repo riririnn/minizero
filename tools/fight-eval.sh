@@ -24,6 +24,7 @@ usage()
     echo "  -d                                Result Folder Name (default [Folder1]_vs_[Folder2]_eval)"
     echo "  -conf_str                         Add additional configure string for programs"
     echo "             --sp_executable_file   Assign the path of executable file"
+    echo "             --twogtp               Assign the referee of the games (default gogui-twogtp)"
     exit 1
 }
 
@@ -49,6 +50,7 @@ num_threads=2
 BOARD_SIZE=$({ grep env_board_size= $CONF_FILE1 || echo =9; } | sed -E "s/^[^=]*=| *[#].*$//g")
 NAME="$(basename ${FOLDER1})_vs_$(basename ${FOLDER2})_eval"
 sp_executable_file=build/${GAME_TYPE}/minizero_${GAME_TYPE}
+twogtp=gogui-twogtp
 while :; do
     case $1 in
         -h|--help) shift; usage
@@ -69,6 +71,8 @@ while :; do
         ;;
         --sp_executable_file) shift; sp_executable_file=$1
         ;;
+        --twogtp) shift; twogtp=$1
+        ;;
         "") break
         ;;
         *) echo "Unknown argument: $1"; usage
@@ -77,7 +81,7 @@ while :; do
     shift
 done
 
-echo "$0 $GAME_TYPE $FOLDER1 $FOLDER2 $CONF_FILE1 $INTERVAL $GAMENUM -s $START -f $CONF_FILE2 -b $BOARD_SIZE -g $GPU_LIST -d $NAME --num_threads $num_threads ${conf_str:+-conf_str $conf_str} --sp_executable_file $sp_executable_file"
+echo "$0 $GAME_TYPE $FOLDER1 $FOLDER2 $CONF_FILE1 $INTERVAL $GAMENUM -s $START -f $CONF_FILE2 -b $BOARD_SIZE -g $GPU_LIST -d $NAME --num_threads $num_threads ${conf_str:+-conf_str $conf_str} --sp_executable_file $sp_executable_file --twogtp \"$twogtp\""
 
 if [ ! -d "${FOLDER1}" ] || [ ! -d "${FOLDER2}" ]; then
     echo "${FOLDER1} or ${FOLDER2} not exists!"
@@ -105,7 +109,7 @@ function run_twogtp(){
         KOMI=7
     fi
     echo "GPUID: $1, Current players: ${2:12:-3}, Game num $GAMENUM"
-    CUDA_VISIBLE_DEVICES=$1 gogui-twogtp -black "$BLACK" -white "$WHITE" -games $GAMENUM -sgffile $SGFFILE -alternate -auto -size $BOARD_SIZE -komi $KOMI -threads $num_threads
+    CUDA_VISIBLE_DEVICES=$1 $twogtp -black "$BLACK" -white "$WHITE" -games $GAMENUM -sgffile $SGFFILE -alternate -auto -size $BOARD_SIZE -komi $KOMI -threads $num_threads
 }
 function run_gpu(){
     models=($(ls $FOLDER1/model | grep ".pt$" | sort -V))
