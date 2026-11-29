@@ -25,6 +25,7 @@ usage()
     echo "  -conf_str                         Add additional configure string for programs"
     echo "             --sp_executable_file   Assign the path of executable file"
     echo "             --twogtp               Assign the referee of the games (default gogui-twogtp)"
+    echo "             --openings             Opening positions for the referee (gogui-twogtp: a folder of SGF files)"
     exit 1
 }
 
@@ -73,6 +74,8 @@ while :; do
         ;;
         --twogtp) shift; twogtp=$1
         ;;
+        --openings) shift; openings=$1
+        ;;
         "") break
         ;;
         *) echo "Unknown argument: $1"; usage
@@ -81,7 +84,7 @@ while :; do
     shift
 done
 
-echo "$0 $GAME_TYPE $FOLDER1 $FOLDER2 $CONF_FILE1 $INTERVAL $GAMENUM -s $START -f $CONF_FILE2 -b $BOARD_SIZE -g $GPU_LIST -d $NAME --num_threads $num_threads ${conf_str:+-conf_str $conf_str} --sp_executable_file $sp_executable_file --twogtp \"$twogtp\""
+echo "$0 $GAME_TYPE $FOLDER1 $FOLDER2 $CONF_FILE1 $INTERVAL $GAMENUM -s $START -f $CONF_FILE2 -b $BOARD_SIZE -g $GPU_LIST -d $NAME --num_threads $num_threads ${conf_str:+-conf_str $conf_str} --sp_executable_file $sp_executable_file --twogtp \"$twogtp\"${openings:+ --openings $openings}"
 
 if [ ! -d "${FOLDER1}" ] || [ ! -d "${FOLDER2}" ]; then
     echo "${FOLDER1} or ${FOLDER2} not exists!"
@@ -109,7 +112,7 @@ function run_twogtp(){
         KOMI=7
     fi
     echo "GPUID: $1, Current players: ${2:12:-3}, Game num $GAMENUM"
-    CUDA_VISIBLE_DEVICES=$1 $twogtp -black "$BLACK" -white "$WHITE" -games $GAMENUM -sgffile $SGFFILE -alternate -auto -size $BOARD_SIZE -komi $KOMI -threads $num_threads
+    CUDA_VISIBLE_DEVICES=$1 $twogtp -black "$BLACK" -white "$WHITE" -games $GAMENUM -sgffile $SGFFILE -alternate -auto -size $BOARD_SIZE -komi $KOMI -threads $num_threads ${openings:+-openings $openings}
 }
 function run_gpu(){
     models=($(ls $FOLDER1/model | grep ".pt$" | sort -V))
