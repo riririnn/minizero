@@ -29,10 +29,8 @@ def analysis(training_dir, path, iter: int = -1, all: bool = False, name: bool =
 
 
 def get_myDict(lines, iter):
-    set_learner_training_display_step = True
-    set_learner_training_step = True
-    learner_training_display_step = 0
-    learner_training_step = 0
+    nn_steps = []
+    op_steps = []
     myDict = {"[Iteration]": [], "Time": [], "OP Time": [], "SP Time": []}
     # parse log
     for index in range(2):
@@ -40,7 +38,7 @@ def get_myDict(lines, iter):
         for line in lines[index]:
             if not line:
                 continue
-            if iter != -1 and counter >= iter:
+            if iter != -1 and counter > iter:
                 break
             ret3 = re.findall(r'(loss|accuracy)_(\S+)(_\d)?:\s(-?\d+\.?\d*(?:[Ee]-?\d+)?)', line)
             if ret3 != []:
@@ -60,18 +58,16 @@ def get_myDict(lines, iter):
                 continue
             ret2 = re.findall(r'((\[Iteration\])\s={5}(\d+)={5})', line)
             if ret2 != []:
-                counter += 1
+                counter = int(ret2[0][2])
             if index == 0 and re.findall(r'(Optimization_Done)\s(\d+)', line) != []:  # op.log
                 counter += 1
             if index == 0:  # op.log
                 ret4 = re.findall(r'(nn\sstep)\s(\d+),', line)
-                if ret4 != [] and set_learner_training_display_step:
-                    set_learner_training_display_step = False
-                    learner_training_display_step = int(ret4[0][1])
+                if ret4 != []:
+                    nn_steps.append(int(ret4[0][1]))
                 ret5 = re.findall(r'(Optimization_Done)\s(\d+)', line)
-                if ret5 != [] and set_learner_training_step:
-                    learner_training_step = int(ret5[0][1])
-                    set_learner_training_step = False
+                if ret5 != []:
+                    op_steps.append(int(ret5[0][1]))
             if index == 1:  # Training.log
                 ret1 = re.findall(r'((\[.*\])\s\[Iteration\]\s={5}(\d+)={5})', line)
                 if ret1 != []:
@@ -85,7 +81,10 @@ def get_myDict(lines, iter):
                     myDict["Time"].append((Finished_time - Start_time).total_seconds())
                     myDict["OP Time"].append((Finished_time - OP_start_time).total_seconds())
                     myDict["SP Time"].append((OP_start_time - Start_time).total_seconds())
-    return myDict, learner_training_display_step, learner_training_step
+    learner_training_display_step = nn_steps[1] - nn_steps[0] if len(nn_steps) > 1 else 0
+    learner_start_step = nn_steps[0] - learner_training_display_step if nn_steps else 0
+    learner_training_step = op_steps[0] - learner_start_step if op_steps else 0
+    return myDict, learner_training_display_step, learner_training_step, learner_start_step
 
 
 def graph_print(tmp, iter):
@@ -162,7 +161,7 @@ def analysis_(dir, path, iter, all: bool = False, name: bool = False):
     op_log.close()
     Training_log.close()
     # plt target
-    myDict, learner_training_display_step, learner_training_step = get_myDict(lines, iter)
+    myDict, learner_training_display_step, learner_training_step, learner_start_step = get_myDict(lines, iter)
     Fig_list = list(set(["Lengths", "Time", "Returns"] + [re.sub(r"_\d+$", "", key) for key in myDict if re.match(r'^(loss|accuracy)_', key)]))
     # plt figure
     counter_subplot = sum([1 for word in Fig_list if word in ' '.join(myDict.keys())])
@@ -183,24 +182,24 @@ def analysis_(dir, path, iter, all: bool = False, name: bool = False):
                 if "Returns" in item or "Lengths" in item:
                     step_interval = learner_training_step
                     if "[SelfPlay Avg. Game Returns]" in key:
-                        ax1.plot([x * step_interval for x in myDict["[Iteration]"]], myDict[key], color='red', label=f'{key}', linewidth=width)
+                        ax1.plot([learner_start_step + x * step_interval for x in myDict["[Iteration]"]], myDict[key], color='red', label=f'{key}', linewidth=width)
                     else:
-                        ax1.plot([x * step_interval for x in myDict["[Iteration]"]], myDict[key], label=f'{key}', linewidth=width)
-                    axs[counter_fig].plot([x * step_interval for x in myDict["[Iteration]"]], myDict[key], label=f'{key}', linewidth=width)
+                        ax1.plot([learner_start_step + x * step_interval for x in myDict["[Iteration]"]], myDict[key], label=f'{key}', linewidth=width)
+                    axs[counter_fig].plot([learner_start_step + x * step_interval for x in myDict["[Iteration]"]], myDict[key], label=f'{key}', linewidth=width)
                     ax1.yaxis.set_major_formatter(ticker.FuncFormatter(format_y_axis_labels))
                 else:
                     step_interval = learner_training_display_step
                     if "Time" in item:
                         step_interval = learner_training_step
-                    ax1.plot([(x + 1) * step_interval for x in list(range(len(myDict[key])))], myDict[key], label=f'{key}', linewidth=width)
-                    axs[counter_fig].plot([(x + 1) * step_interval for x in list(range(len(myDict[key])))], myDict[key], label=f'{key}', linewidth=width)
+                    ax1.plot([learner_start_step + (x + 1) * step_interval for x in list(range(len(myDict[key])))], myDict[key], label=f'{key}', linewidth=width)
+                    axs[counter_fig].plot([learner_start_step + (x + 1) * step_interval for x in list(range(len(myDict[key])))], myDict[key], label=f'{key}', linewidth=width)
                 # op.log may not hold Optimization_Done yet, and dividing a
                 # numpy float by zero gives inf, which set_xlim refuses
                 if learner_training_step > 0:
-                    ax2.set_xlim([ax1.get_xlim()[0] / learner_training_step, ax1.get_xlim()[1] / learner_training_step])
+                    ax2.set_xlim([(ax1.get_xlim()[0] - learner_start_step) / learner_training_step, (ax1.get_xlim()[1] - learner_start_step) / learner_training_step])
                 axs_twiny = axs[counter_fig].twiny()
                 if learner_training_step > 0:
-                    axs_twiny.set_xlim([ax1.get_xlim()[0] / learner_training_step, ax1.get_xlim()[1] / learner_training_step])
+                    axs_twiny.set_xlim([(ax1.get_xlim()[0] - learner_start_step) / learner_training_step, (ax1.get_xlim()[1] - learner_start_step) / learner_training_step])
         if bool_print:
             plt.title(f'{item} of {dir} in op.log', fontsize=30)
             axs[counter_fig].set_title(f'{item} of {dir} in op.log')
