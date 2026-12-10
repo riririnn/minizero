@@ -87,60 +87,47 @@ def get_myDict(lines, iter):
     return myDict, learner_training_display_step, learner_training_step, learner_start_step
 
 
-def graph_print(tmp, iter):
-    lines = []
-    op_lines = []
-    myDict = {}
+def graph_print(tmp, iter, path, labels):
+    runs = []
     for item in tmp:
         log = open(os.path.join(item, "Training.log"), 'r')
         op_log = open(os.path.join(item, "op.log"), 'r')
-        lines.append(log.readlines())
-        op_lines.append(op_log.readlines())
+        runs.append(get_myDict([op_log.readlines(), log.readlines()], iter))
         log.close()
         op_log.close()
-    nn_step = []
-    learner_training_step = 0
-    for index in range(len(op_lines)):
-        set_learner_training_step = True
-        for line in op_lines[index]:
-            ret5 = re.findall(r'(Optimization_Done)\s(\d+)', line)
-            if ret5 != [] and set_learner_training_step:
-                learner_training_step = int(ret5[0][1])
-                nn_step.append(int(ret5[0][1]))
-                set_learner_training_step = False
-    for index in range(len(lines)):
-        counter = 0
-        for line in lines[index]:
-            if iter != -1 and counter >= iter:
-                break
-            ret2 = re.findall(r'((\[Iteration\])\s={5}(\d+)={5})', line)
-            if ret2 != []:
-                counter = int(ret2[0][2])
-            ret1 = re.findall(r'(\[SelfPlay Avg. Game Returns\])\s(-?\d+\.\d+|\d+)', line)
-            if ret1 != []:
-                key = f"[SelfPlay Avg. Game Returns] {index}"
-                if key not in myDict:
-                    myDict[key] = []
-                myDict[key].append(float(ret1[0][1]))
-                if f"[Iteration] {index}" not in myDict:
-                    myDict[f"[Iteration] {index}"] = []
-                myDict[f"[Iteration] {index}"].append(counter)
+    keys = []
+    for myDict, _, _, _ in runs:
+        keys += [key for key in myDict if re.match(r'^(loss|accuracy)_', key) and key not in keys]
+    keys += ["[SelfPlay Avg. Game Lengths]", "[SelfPlay Avg. Game Returns]"]
+    same_iterations = len(set((run[2], run[3]) for run in runs)) == 1
     plt.rcParams.update({'font.size': 30})
-    plt.figure(figsize=(25, 20))
-    for index in range(len(tmp)):
-        bool_print = True
-        width = 4
-        plt.plot([x * nn_step[index] for x in myDict[f"[Iteration] {index}"]], myDict[f"[SelfPlay Avg. Game Returns] {index}"], label=tmp[index], linewidth=width)
-    if bool_print:
-        plt.title(f'[SelfPlay Avg. Game Returns] graph', fontsize=30)
-        plt.legend(loc='upper center', bbox_to_anchor=(0.5, -0.05), ncol=1)
-        plt.xlabel('nn steps', fontsize=30)
-        plt.ylabel('Return', fontsize=30)
-        plt.grid()
+    width = 4
+    for key in keys:
+        item = re.sub(r'^\[SelfPlay Avg\. Game (\w+)\]$', r'\1', key)
+        fig = plt.figure(figsize=(25, 20))
+        ax1 = fig.add_subplot(111)
+        for index, (myDict, learner_training_display_step, learner_training_step, learner_start_step) in enumerate(runs):
+            if key not in myDict:
+                continue
+            if key.startswith("[SelfPlay"):
+                x = [learner_start_step + i * learner_training_step for i in myDict["[Iteration]"]]
+            else:
+                x = [learner_start_step + (i + 1) * learner_training_display_step for i in range(len(myDict[key]))]
+            ax1.plot(x, myDict[key], label=labels[index], linewidth=width)
+        if same_iterations and runs[0][2] > 0:
+            ax2 = ax1.twiny()
+            ax2.set_xlim([(ax1.get_xlim()[0] - runs[0][3]) / runs[0][2], (ax1.get_xlim()[1] - runs[0][3]) / runs[0][2]])
+            ax2.set_xlabel('iterations', fontsize=30)
+        plt.title(item, fontsize=30)
+        ax1.legend(loc='upper center', bbox_to_anchor=(0.5, -0.05), ncol=1)
+        ax1.set_xlabel('nn steps', fontsize=30)
+        ax1.set_ylabel(item, fontsize=30)
+        ax1.grid()
         plt.tight_layout()
-        plt.show()
-        plt.savefig("compare_graph")
-        eprint("compare_graph")
+        file_name = os.path.join(path, f'compare_{item}.png')
+        plt.savefig(file_name)
+        eprint(file_name)
+        plt.close(fig)
 
 
 def format_y_axis_labels(value, pos):
@@ -229,9 +216,10 @@ def analysis_(dir, path, iter, all: bool = False, name: bool = False):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('-in_dir', dest='in_dir', default='', help='dir to anaylisis')
-    parser.add_argument('-out_dir', dest='out_dir', type=str, default="analysis_", help='output directory (default: analysis_{iter})')
+    parser.add_argument('-out_dir', dest='out_dir', type=str, default="analysis_", help='output directory, in in_dir or, for -compare, in the current dir (default: analysis_{iter})')
     parser.add_argument('-iter', dest='iter', default=-1, type=int, help='iteration to anaylisis')
     parser.add_argument('-compare', dest='compare', default='', type=str, help='compare many version of same game, use commas as separators. ex: -compare a,b')
+    parser.add_argument('-labels', dest='labels', default='', type=str, help='names of the -compare dirs in the legend, use commas as separators (default: the dir names)')
     parser.add_argument('--all', dest='all', default=False, action="store_true", help='all analysis in a graph, default false')
     args = parser.parse_args()
     if args.iter != -1:
@@ -258,7 +246,13 @@ if __name__ == '__main__':
             if not os.path.isdir(item):
                 eprint(f'\"{item}\" does not exist!')
                 exit(1)
-        graph_print(tmp, args.iter)
+        labels = args.labels.split(',') if args.labels else [os.path.basename(os.path.normpath(item)) for item in tmp]
+        if len(labels) != len(tmp):
+            eprint('-labels needs one name for each dir in -compare!')
+            exit(1)
+        if not os.path.isdir(out_dir):
+            os.makedirs(out_dir)
+        graph_print(tmp, args.iter, out_dir, labels)
     else:
         parser.print_help()
         exit(1)
